@@ -1,7 +1,8 @@
 # Команды проекта. Файл остаётся как есть.
 # По умолчанию всё выполняется в контейнере. Чтобы работать без Docker, передайте RUN="uv run":
 #   make test RUN="uv run"
-RUN ?= docker compose run --rm app
+# RUN ?= docker compose run --rm app
+RUN ?= uv run
 MODE ?= agent
 ARGS ?=
 Q ?= Ошибка E-17 на AR-210. Какую деталь заказать, есть ли она на складе в Казани и сколько она стоит?
