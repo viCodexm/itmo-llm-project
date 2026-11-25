@@ -1,15 +1,20 @@
-"""Извлечение сущностей и связей из чанка (FR-1)."""
+"""Извлечение подтверждённых текстом сущностей и отношений (FR-1)."""
 
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Collection, Iterator
 from pathlib import Path
 
 from assistant.infra.grounding import (
     CODE_TYPES,
     canonical_name,
+    code_type,
     find_codes,
+    find_names,
     load_vocabulary,
+    normalize_code,
 )
 from assistant.infra.llm import LLMClient
 from assistant.infra.schemas import (
@@ -23,32 +28,36 @@ from assistant.infra.schemas import (
 
 _DEFAULT_VOCABULARY = Path("data/vocabulary.json")
 
-_DIRECTIONS = "\n".join(f"{subject} -{relation}-> {obj}" for relation, (subject, obj) in RELATION_SIGNATURES.items())
-
-_PROMPT = (
-    "Извлеки факты только из этого фрагмента текста.\n"
-    "Верни JSON с двумя массивами: entities и relations.\n"
-    "Допустимые направления связей (subject -> object):\n"
-    f"{_DIRECTIONS}\n"
-    "Правила:\n"
-    "1. Для каждой позиции в составе модели создай три факта: "
-    "модель HAS_PART деталь, деталь IS_A вид узла, деталь SUPPLIED_BY поставщик.\n"
-    "2. Свяжи модель с её линейкой через BELONGS_TO.\n"
-    "3. Для каждого кода ошибки укажи узел после слов «отказ узла» (INDICATES).\n"
-    "4. В регламенте свяжи ошибку с номером регламента (FIXED_BY).\n"
-    "5. В отчёте о выезде запиши FAILED от модели к диагностированному узлу "
-    "и INDICATES от ошибки к тому же узлу.\n"
-    "6. В бюллетене о замене укажи REPLACED_BY от снятой детали к новой, "
-    "а также IS_A и SUPPLIED_BY для деталей, если они названы. "
-    "Замена партии без смены артикула не даёт REPLACED_BY.\n"
-    "7. Концы связей уже считаются сущностями. В entities перечисли "
-    "остальные упомянутые сущности.\n"
-    "8. Имена узлов — в именительном падеже, коды — в канонической записи.\n"
-    "Пример: «Деталь P-9001 заменена на P-9002» даёт "
-    '{"subject_type":"Part","subject":"P-9001","type":"REPLACED_BY",'
-    '"object_type":"Part","object":"P-9002"}. '
-    "Не копируй факты из примера."
+_DIRECTIONS = "\n".join(
+    f"{subject} -{relation}-> {obj}"
+    for relation, (subject, obj) in RELATION_SIGNATURES.items()
 )
+
+_INSTRUCTIONS = f"""Извлеки факты только из данного отрывка.
+Верни JSON с массивами entities и relations.
+Допустимые направления связей (subject -> object):
+{_DIRECTIONS}
+
+Пройди текст построчно.
+Для каждой позиции в составе модели запиши три факта:
+модель HAS_PART деталь, деталь IS_A вид узла, деталь SUPPLIED_BY поставщик.
+Свяжи модель с указанной линейкой.
+Для каждого кода ошибки укажи узел после слов «отказ узла» (INDICATES).
+В регламенте свяжи ошибку с номером регламента (FIXED_BY).
+В отчёте о выезде запиши FAILED от модели к диагностированному узлу
+и INDICATES от ошибки к узлу. FAILED означает фактическую поломку при выезде.
+В бюллетене о замене укажи REPLACED_BY от снятой детали к новой,
+IS_A для деталей и SUPPLIED_BY для той детали, чей поставщик назван.
+Замена партии без смены артикула не даёт REPLACED_BY.
+
+Пример: «Деталь P-9001 заменена на P-9002» даёт запись в relations
+{{"subject_type":"Part","subject":"P-9001","type":"REPLACED_BY",
+"object_type":"Part","object":"P-9002"}}.
+
+Концы связей уже считаются сущностями. В entities достаточно назвать
+остальные упомянутые сущности.
+Сохраняй имена узлов в именительном падеже, коды в канонической записи.
+Не копируй факты из примера."""
 
 
 def _parse_payload(raw: str) -> tuple[list[dict], list[dict]]:
@@ -60,32 +69,186 @@ def _parse_payload(raw: str) -> tuple[list[dict], list[dict]]:
     if not isinstance(payload, dict):
         raise ValueError("ожидается объект")
 
-    entities = payload.get("entities")
-    relations = payload.get("relations")
-    if not isinstance(entities, list) or not isinstance(relations, list):
-        raise ValueError("entities и relations должны быть массивами")
-    return entities, relations
+    for key, array in EXTRACTION_SCHEMA["properties"].items():
+        rows = payload.get(key)
+        if not isinstance(rows, list):
+            raise ValueError(f"ожидается массив {key}")
+        item = array["items"]
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError(f"элемент {key} должен быть объектом")
+            for field in item["required"]:
+                value = row.get(field)
+                choices = item["properties"][field].get("enum")
+                if not isinstance(value, str) or (choices and value not in choices):
+                    raise ValueError(f"неверное поле {key}.{field}")
+    return payload["entities"], payload["relations"]
 
 
-def _keep_entity(entity: Entity, text: str, vocabulary: dict[str, list[str]]) -> bool:
-    if entity.type in CODE_TYPES:
-        return entity.name in find_codes(text)
-    return entity.name in vocabulary.get(entity.type, [])
+_INSTALLED = re.compile(
+    r"^(?:в|на)\s+(?:модели\s+)?(.+?)\s+установлены\s+"
+    r"(?:следующие\s+)?(?:узлы|детали|комплектующие)[.:]?$",
+    re.IGNORECASE,
+)
+_PART_ROW = re.compile(
+    r"^(?:[-*+]|\d+[.)])\s+.+?\s+[-–—]\s+деталь\s+([^,;]+)(?:[,;]|$)",
+    re.IGNORECASE,
+)
+_ERROR_CATALOG = re.compile(
+    r"^#{1,6}\s+(?:таблица\s+)?код(?:ы|ов)\s+(?:ошибок|неисправностей)\b",
+    re.IGNORECASE,
+)
+_INCIDENT = re.compile(
+    r"\b(?:диагностика показала|подтвержд[её]н\w*|зафиксирован\w*|"
+    r"отказал[аио]?|выш\w* из строя)\b",
+    re.IGNORECASE,
+)
+
+# Старые детали (снятые с производства). Оба направления вокруг "снята с производства".
+_OLD_PART = re.compile(
+    r"\b(P-\d{4}[A-Z]?)\b[^\n]{0,150}?снят\w*\s+с\s+производства"
+    r"|снят\w*\s+с\s+производства[^\n]{0,150}?\b(P-\d{4}[A-Z]?)\b",
+    re.IGNORECASE,
+)
+# Новые детали (замена). Разные формулировки из бюллетеней.
+_NEW_PART = re.compile(
+    r"(?:вместо\s+(?:не[её]|него)|взамен|замена[:\s]|устанавливается|"
+    r"поставляется|используется|применяется|"
+    r"новые\s+заказы\s+(?:оформляются\s+)?(?:только\s+)?на)"
+    r"[^\n]{0,80}?\b(P-\d{4}[A-Z]?)\b",
+    re.IGNORECASE,
+)
+# Явные пары "X заменена на Y".
+_EXPLICIT_PAIR = re.compile(
+    r"\b(P-\d{4}[A-Z]?)\b[^\n]{0,100}?"
+    r"(?:заменена|заменён|заменен|заменяется)\s+на\s+(P-\d{4}[A-Z]?)\b",
+    re.IGNORECASE,
+)
 
 
-def _keep_relation(relation: Relation, kept: set[Entity]) -> bool:
-    return relation.matches_schema() and relation.subject in kept and relation.object in kept
+def _installed_parts(
+    text: str, recognized: Collection[Entity]
+) -> Iterator[Relation]:
+    model = None
+    in_list = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        header = _INSTALLED.fullmatch(line)
+        if header:
+            code = normalize_code(header[1])
+            model = (
+                Entity("Model", code)
+                if code and code_type(code) == "Model"
+                else None
+            )
+            in_list = False
+            continue
+        if model is None or (not line and not in_list):
+            continue
+        row = _PART_ROW.match(line)
+        if not row:
+            model = None
+            continue
+        in_list = True
+        code = normalize_code(row[1].rstrip("."))
+        if code and (part := Entity("Part", code)) in recognized:
+            yield Relation(model, "HAS_PART", part)
 
 
-def _coerce_entity(
-    entity_type: str,
-    raw_name: str,
-    vocabulary: dict[str, list[str]],
-) -> Entity | None:
-    canonical = canonical_name(entity_type, raw_name, vocabulary)
-    if canonical is None:
+def _replacement_notices(
+    text: str, recognized: Collection[Entity]
+) -> Iterator[Relation]:
+    """Восстанавливает направление REPLACED_BY по маркерам «снята/замена».
+
+    Работает только регулярными выражениями, без вызова модели.
+    Если LLM ошиблась направлением, здесь мы её исправим.
+    """
+    old_parts: set[str] = set()
+    new_parts: set[str] = set()
+
+    for match in _OLD_PART.finditer(text):
+        code = normalize_code(match.group(1) or match.group(2) or "")
+        if code:
+            old_parts.add(code)
+
+    for match in _NEW_PART.finditer(text):
+        code = normalize_code(match.group(1))
+        if code:
+            new_parts.add(code)
+
+    for match in _EXPLICIT_PAIR.finditer(text):
+        old_code = normalize_code(match.group(1))
+        new_code = normalize_code(match.group(2))
+        if old_code and new_code and old_code != new_code:
+            old_parts.add(old_code)
+            new_parts.add(new_code)
+
+    old_parts -= new_parts
+
+    if len(old_parts) == 1 and len(new_parts) == 1:
+        old = next(iter(old_parts))
+        new = next(iter(new_parts))
+        if old != new:
+            old_entity = Entity("Part", old)
+            new_entity = Entity("Part", new)
+            if old_entity in recognized and new_entity in recognized:
+                yield Relation(old_entity, "REPLACED_BY", new_entity)
+
+
+def _catalog_failures(text: str, vocab: dict[str, list[str]]) -> set[str]:
+    listed: set[str] = set()
+    observed: set[str] = set()
+    catalog = False
+    components = {"Component": vocab.get("Component", [])}
+
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            catalog = bool(_ERROR_CATALOG.match(line))
+        elif catalog and any(
+            code_type(code) == "ErrorCode" for code in find_codes(line)
+        ):
+            listed.update(name for _, name in find_names(line, components))
+        elif not catalog and _INCIDENT.search(line):
+            observed.update(name for _, name in find_names(line, components))
+
+    return listed - observed
+
+
+def _diagnosed_failure(
+    text: str, recognized: Collection[Entity]
+) -> Relation | None:
+    if not re.match(r"^#\s+отч[её]т о выезде\b", text, re.IGNORECASE):
         return None
-    return Entity(type=entity_type, name=canonical)
+
+    equipment = re.findall(
+        r"^Оборудование:[ \t]*([^\n.]+)", text, re.MULTILINE | re.IGNORECASE
+    )
+    diagnoses = re.findall(
+        r"^Диагностика показала отказ узла:[ \t]*([^\n.]+)",
+        text,
+        re.MULTILINE | re.IGNORECASE,
+    )
+    if len(equipment) != 1 or len(diagnoses) != 1:
+        return None
+
+    label = re.sub(
+        r"^(?:модель|витрина|моноблок|чиллер|установка|агрегат)\s+",
+        "",
+        equipment[0],
+        flags=re.IGNORECASE,
+    )
+    code = normalize_code(label)
+    if not code or (model := Entity("Model", code)) not in recognized:
+        return None
+
+    name = diagnoses[0].strip().strip("«»").casefold()
+    component = Entity("Component", name)
+    return (
+        Relation(model, "FAILED", component)
+        if component in recognized
+        else None
+    )
 
 
 def extract_chunk(
@@ -93,111 +256,105 @@ def extract_chunk(
     llm: LLMClient,
     vocabulary: dict[str, list[str]] | None = None,
 ) -> ExtractionResult:
-    """Извлекает сущности и связи. ``vocabulary`` по умолчанию — из data/vocabulary.json."""
     if vocabulary is None:
         vocabulary = load_vocabulary(_DEFAULT_VOCABULARY)
 
+    codes = find_codes(chunk.text)
+    mentions = [(code_type(code), code) for code in codes] + find_names(
+        chunk.text, vocabulary
+    )
+    hints = ", ".join(f"{kind}={name}" for kind, name in mentions)
+
     messages = [
-        {"role": "system", "content": _PROMPT},
-        {"role": "user", "content": chunk.text},
+        {"role": "system", "content": _INSTRUCTIONS},
+        {
+            "role": "user",
+            "content": f"Распознанные имена и коды: {hints}.\n\nОтрывок:\n{chunk.text}",
+        },
     ]
 
-    raw_entities: list[dict] = []
-    raw_relations: list[dict] = []
-    parsed = False
+    result = ExtractionResult(chunk.chunk_id, chunk.doc_id)
+    entities: list[dict] = []
+    relations: list[dict] = []
 
-    for _attempt in range(2):
-        try:
-            response = llm.chat(messages, json_schema=EXTRACTION_SCHEMA)
-            raw_entities, raw_relations = _parse_payload(response.content)
-            parsed = True
-            break
-        except ValueError:
-            continue
-
-    if not parsed:
-        return ExtractionResult(
-            chunk_id=chunk.chunk_id,
-            doc_id=chunk.doc_id,
-            entities=[],
-            relations=[],
-            dropped=0,
+    for _ in range(2):
+        reply = llm.chat(
+            messages, json_schema=EXTRACTION_SCHEMA, max_tokens=4096
         )
+        try:
+            entities, relations = _parse_payload(reply.content)
+            break
+        except (ValueError, TypeError, RecursionError):
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "Повтори полный ответ с двумя массивами по схеме JSON.",
+                }
+            )
+    else:
+        return result
 
-    entities: list[Entity] = []
-    seen_entities: set[Entity] = set()
-    dropped = 0
+    def ground(kind: str, raw: str) -> Entity | None:
+        name = canonical_name(kind, raw, vocabulary)
+        if name is None or (kind in CODE_TYPES and name not in codes):
+            return None
+        return Entity(kind, name)
 
-    for row in raw_entities:
-        if not isinstance(row, dict):
-            dropped += 1
-            continue
-        entity_type = row.get("type")
-        raw_name = row.get("name")
-        if not isinstance(entity_type, str) or not isinstance(raw_name, str):
-            dropped += 1
-            continue
-        entity = _coerce_entity(entity_type, raw_name, vocabulary)
+    nodes: dict[Entity, None] = {}
+    edges: dict[Relation, None] = {}
+    catalog_failures = _catalog_failures(chunk.text, vocabulary)
+
+    for item in entities:
+        entity = ground(item["type"], item["name"])
         if entity is None:
-            dropped += 1
-            continue
-        if entity in seen_entities:
-            continue
-        if _keep_entity(entity, chunk.text, vocabulary):
-            entities.append(entity)
-            seen_entities.add(entity)
+            result.dropped += 1
         else:
-            dropped += 1
+            nodes[entity] = None
 
-    relations: list[Relation] = []
-    seen_relations: set[Relation] = set()
-
-    for row in raw_relations:
-        if not isinstance(row, dict):
-            dropped += 1
-            continue
-        subject_type = row.get("subject_type")
-        subject_name = row.get("subject")
-        relation_type = row.get("type")
-        object_type = row.get("object_type")
-        object_name = row.get("object")
+    for item in relations:
+        subject = ground(item["subject_type"], item["subject"])
+        obj = ground(item["object_type"], item["object"])
         if (
-            not isinstance(subject_type, str)
-            or not isinstance(subject_name, str)
-            or not isinstance(relation_type, str)
-            or not isinstance(object_type, str)
-            or not isinstance(object_name, str)
+            subject is None
+            or obj is None
+            or RELATION_SIGNATURES[item["type"]] != (subject.type, obj.type)
         ):
-            dropped += 1
+            result.dropped += 1
             continue
-
-        subject = _coerce_entity(subject_type, subject_name, vocabulary)
-        obj = _coerce_entity(object_type, object_name, vocabulary)
-        if subject is None or obj is None:
-            dropped += 1
+        if item["type"] == "REPLACED_BY" and subject == obj:
+            result.dropped += 1
             continue
-
-        # Концы связей считаются сущностями — добавляем, если прошли фильтр.
-        for endpoint in (subject, obj):
-            if endpoint in seen_entities:
-                continue
-            if _keep_entity(endpoint, chunk.text, vocabulary):
-                entities.append(endpoint)
-                seen_entities.add(endpoint)
-
-        relation = Relation(subject=subject, type=relation_type, object=obj)
-        if relation in seen_relations:
+        if item["type"] == "FAILED" and obj.name in catalog_failures:
+            result.dropped += 1
             continue
-        if _keep_relation(relation, seen_entities):
-            relations.append(relation)
-            seen_relations.add(relation)
-        else:
-            dropped += 1
+        edges[Relation(subject, item["type"], obj)] = None
+        nodes[subject] = nodes[obj] = None
 
-    return ExtractionResult(
-        chunk_id=chunk.chunk_id,
-        doc_id=chunk.doc_id,
-        entities=entities,
-        relations=relations,
-        dropped=dropped,
-    )
+    for relation in _installed_parts(chunk.text, nodes):
+        edges[relation] = None
+        nodes[relation.subject] = None
+
+    # --- Детерминированная коррекция направления REPLACED_BY ---
+    deterministic = list(_replacement_notices(chunk.text, nodes))
+    deterministic_set = set(deterministic)
+
+    for relation in list(edges):
+        if relation.type != "REPLACED_BY":
+            continue
+        opposite = Relation(relation.object, "REPLACED_BY", relation.subject)
+        if opposite in deterministic_set:
+            # LLM дала обратное направление — выбрасываем и подставим верное.
+            result.dropped += 1
+            del edges[relation]
+
+    for relation in deterministic:
+        edges[relation] = None
+        nodes[relation.subject] = None
+        nodes[relation.object] = None
+
+    if diagnosed := _diagnosed_failure(chunk.text, nodes):
+        edges[diagnosed] = None
+
+    result.entities = list(nodes)
+    result.relations = list(edges)
+    return result

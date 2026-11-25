@@ -1,11 +1,4 @@
-"""Сборка ориентированного графа знаний (FR-2).
-
-Идентификатор узла — ``Type:Name``. Вес ребра — число разных чанков,
-в которых встретилась связь. Встречные ``REPLACED_BY`` разрешаются
-в пользу большего веса; при равенстве обе удаляются.
-"""
-
-from __future__ import annotations
+"""Сборка графа знаний с происхождением и весом каждого факта (FR-2)."""
 
 from collections import defaultdict
 
@@ -15,7 +8,7 @@ from assistant.infra.schemas import Entity, ExtractionResult, Relation
 
 
 def build_graph(results: list[ExtractionResult]) -> nx.DiGraph:
-    """Объединяет результаты извлечения в один граф."""
+    """Собирает подтверждения из разных чанков и разрешает встречные замены."""
     node_sources: dict[Entity, set[str]] = defaultdict(set)
     edge_sources: dict[Relation, set[str]] = defaultdict(set)
 
@@ -24,9 +17,7 @@ def build_graph(results: list[ExtractionResult]) -> nx.DiGraph:
             node_sources[entity].add(result.chunk_id)
 
         for relation in result.relations:
-            if not relation.matches_schema():
-                continue
-            if relation.subject == relation.object:
+            if not relation.matches_schema() or relation.subject == relation.object:
                 continue
             edge_sources[relation].add(result.chunk_id)
             node_sources[relation.subject].add(result.chunk_id)
@@ -34,24 +25,24 @@ def build_graph(results: list[ExtractionResult]) -> nx.DiGraph:
 
     graph = nx.DiGraph(conflicts=0)
 
-    for entity in sorted(node_sources, key=lambda item: item.node_id):
+    for entity, sources in sorted(
+        node_sources.items(), key=lambda item: item[0].node_id
+    ):
         graph.add_node(
             entity.node_id,
             type=entity.type,
             name=entity.name,
-            sources=sorted(node_sources[entity]),
+            sources=sorted(sources),
         )
 
     for relation, sources in edge_sources.items():
-        start = relation.subject
-        end = relation.object
-
+        start, end = relation.subject, relation.object
         if relation.type == "REPLACED_BY":
-            reverse = Relation(subject=end, type=relation.type, object=start)
-            if reverse in edge_sources:
+            opposite = edge_sources.get(Relation(end, relation.type, start))
+            if opposite:
                 if start.node_id < end.node_id:
                     graph.graph["conflicts"] += 1
-                if len(sources) <= len(edge_sources[reverse]):
+                if len(sources) <= len(opposite):
                     continue
 
         graph.add_edge(

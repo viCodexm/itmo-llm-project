@@ -1,16 +1,13 @@
-"""Инструменты агента и единый контракт проверки аргументов (FR-6)."""
-
-from __future__ import annotations
+"""Инструменты диспетчера и общий контракт проверки аргументов (FR-6)."""
 
 import re
 from collections.abc import Callable
-from dataclasses import asdict
 from functools import wraps
 
 from assistant.graphrag.search import global_search, local_search
 from assistant.infra.erp_client import ErpClient, ErpNotFound, ErpRejected
 from assistant.infra.llm import LLMClient
-from assistant.infra.schemas import Answer, KnowledgeBase
+from assistant.infra.schemas import KnowledgeBase
 
 WAREHOUSES = ["Москва", "Санкт-Петербург", "Казань", "Новосибирск"]
 
@@ -53,7 +50,8 @@ _DEFINITIONS = {
     ),
     "get_price": ("Узнать цену одной детали в рублях через ERP.", ("part_id",)),
     "create_service_order": (
-        "Подготовить заказ по явной просьбе оформить его. Система запросит подтверждение.",
+        "Подготовить заказ по явной просьбе оформить его. "
+        "Система запросит подтверждение.",
         ("part_id", "warehouse", "qty", "model"),
     ),
 }
@@ -77,6 +75,7 @@ TOOL_SCHEMAS = [
 
 
 def argument_error(name: str, args: dict) -> str | None:
+    """Один и тот же контракт для прямого вызова и для подготовки заказа."""
     if name not in _DEFINITIONS:
         return "Неизвестный инструмент."
 
@@ -101,62 +100,48 @@ def argument_error(name: str, args: dict) -> str | None:
     return None
 
 
-def _checked(name: str) -> Callable[[Callable], Callable]:
-    """Фабрика декоратора: проверка аргументов и обработка ошибок ERP."""
+def _checked(name: str, function: Callable) -> Callable:
+    @wraps(function)
+    def invoke(**args) -> dict:
+        error = argument_error(name, args)
+        if error:
+            return {"error": error}
+        try:
+            return function(**args)
+        except ErpNotFound as exc:
+            return {"error": f"В ERP нет данных: {exc}", "not_found": True}
+        except ErpRejected as exc:
+            return {"error": f"ERP отклонила запрос: {exc}"}
 
-    def decorator(function: Callable) -> Callable:
-        @wraps(function)
-        def invoke(**args) -> dict:
-            error = argument_error(name, args)
-            if error:
-                return {"error": error}
-            try:
-                return function(**args)
-            except (ErpNotFound, ErpRejected) as exc:
-                return {"error": str(exc)}
-
-        return invoke
-
-    return decorator
+    return invoke
 
 
-def _answer_to_dict(answer: Answer) -> dict:
-    payload = asdict(answer)
-    return {
-        "answer": payload["text"],
-        "sources": payload["sources"],
-        "facts": payload["facts"],
-        "refused": payload["refused"],
-    }
-
-
-def build_tools(kb: KnowledgeBase, llm: LLMClient, erp: ErpClient) -> dict[str, Callable[..., dict]]:
-    """Создаёт словарь инструментов, связанных с базой знаний и ERP."""
-
-    @_checked("search_knowledge")
+def build_tools(
+    kb: KnowledgeBase, llm: LLMClient, erp: ErpClient
+) -> dict[str, Callable[..., dict]]:
     def search_knowledge(question: str) -> dict:
-        return _answer_to_dict(local_search(question, kb, llm))
+        answer = local_search(question, kb, llm)
+        return {
+            "answer": answer.text,
+            "sources": answer.sources,
+            "facts": answer.facts,
+            "refused": answer.refused,
+        }
 
-    @_checked("summarize_topic")
     def summarize_topic(question: str) -> dict:
-        return _answer_to_dict(global_search(question, kb, llm))
+        answer = global_search(question, kb, llm)
+        return {
+            "answer": answer.text,
+            "sources": answer.sources,
+            "refused": answer.refused,
+        }
 
-    @_checked("check_stock")
-    def check_stock(part_id: str, warehouse: str) -> dict:
-        return erp.get_stock(part_id, warehouse)
-
-    @_checked("get_price")
-    def get_price(part_id: str) -> dict:
-        return erp.get_price(part_id)
-
-    @_checked("create_service_order")
-    def create_service_order(part_id: str, warehouse: str, qty: int, model: str) -> dict:
-        return erp.create_order(part_id, warehouse, qty, model)
-
-    return {
+    actions = {
         "search_knowledge": search_knowledge,
         "summarize_topic": summarize_topic,
-        "check_stock": check_stock,
-        "get_price": get_price,
-        "create_service_order": create_service_order,
+        "check_stock": erp.get_stock,
+        "get_price": erp.get_price,
+        "create_service_order": erp.create_order,
     }
+
+    return {name: _checked(name, action) for name, action in actions.items()}
