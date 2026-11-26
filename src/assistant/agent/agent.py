@@ -10,20 +10,24 @@ from assistant.infra.grounding import find_codes
 from assistant.infra.llm import LLMClient, tool_message
 from assistant.infra.schemas import AgentResult, ToolStep
 
-SYSTEM = """Ты диспетчер сервисной службы. Отвечай кратко по-русски на основании наблюдений инструментов.
-Для вопроса о модели, коде ошибки, детали или замене сначала вызови search_knowledge.
-Передай ему исходные модель, ошибку, названия и суть вопроса, не угадывай деталь.
-Для статистики, сравнения и обзора целой линейки используй summarize_topic.
-Цена и остаток известны только ERP. Если нужен артикул, сначала установи его по документам.
-При замене используй последнюю деталь цепочки.
-Для остатка вызови check_stock, для цены get_price. Если спросили и цену, и остаток, нужны оба вызова.
-Назови артикул, город и запрошенные числа.
-Вопрос «какую деталь заказать» просит совет. По явной просьбе оформить заказ вызови create_service_order.
-Город, модель и количество для заказа берутся у пользователя.
-За подтверждение отвечает программа.
-Отсутствие данных в ERP отличается от нулевого остатка.
-Если сведений нет, скажи «В базе знаний не найдено».
-После получения нужных данных ответь текстом, без списка внутренних шагов и без номеров сносок."""
+SYSTEM = r"""Ты диспетчер сервисной службы. Отвечай кратко по-русски на основании наблюдений инструментов.
+
+Примеры вызовов:
+- «Сколько P-1042B на складе в Казани?» → check_stock(part_id="P-1042B", warehouse="Казань")
+- «Сколько стоит P-1042B?» → get_price(part_id="P-1042B")
+- «Закажи 2 P-1042B для AR-210 в Казань» → create_service_order(part_id="P-1042B", warehouse="Казань", qty=2, model="AR-210")
+- «Какая деталь нужна при E-17 на AR-210?» → search_knowledge(question="...")
+- «Какая линейка ломается чаще?» → summarize_topic(question="...")
+
+Правила:
+1. Если в вопросе назван код детали (P-\d{4}[A-Z]?) и спрашивают остаток или цену, СРАЗУ вызови check_stock или get_price. Не вызывай search_knowledge.
+2. Если артикул не назван, сначала search_knowledge, потом check_stock/get_price по найденной детали.
+3. Если ERP вернула discontinued=true, вызови search_knowledge с исходной деталью, чтобы найти замену, и проверь замену в ERP.
+4. Модель, склад и количество для заказа берутся из вопроса. Если чего-то нет — задай уточняющий вопрос.
+5. Не называй цену или остаток, если их не было в результатах инструментов.
+6. Если сведений нет, скажи «В базе знаний не найдено».
+7. После получения нужных данных ответь текстом, без перечисления шагов.
+"""
 
 REFUSAL = "В базе знаний не найдено."
 UNAVAILABLE = "Данные ERP получить не удалось."
@@ -111,6 +115,7 @@ def _ungrounded(
     }:
         return True
 
+    digits_only = r"\d[\d\s\u202f]*"
     for field, units, label in (
         ("price_rub", r"руб|₽", r"(?:цена|стоит|стоимость)"),
         ("qty", r"шт|единиц", r"(?:остаток|в наличии|осталось|доступно)"),
@@ -120,15 +125,18 @@ def _ungrounded(
             for result in observations
             if field in result
         }
-        with_unit = re.findall(rf"({_NUMBER})\s*(?:{units})", answer, re.I)
+        if not values:
+            continue
+        with_unit = re.findall(rf"({digits_only})\s*(?:{units})", answer, re.I)
         after_label = re.findall(
-            rf"{label}\s*[:=–—-]?\s*({_NUMBER})", answer, re.I
+            rf"{label}\s*[:=–—-]?\s*({digits_only})", answer, re.I
         )
-        if any(
-            int("".join(raw.split())) not in values
-            for raw in [*with_unit, *after_label]
-        ):
-            return True
+        for raw in [*with_unit, *after_label]:
+            cleaned = "".join(raw.split())
+            if not cleaned.isdigit():
+                continue
+            if int(cleaned) not in values:
+                return True
 
     return False
 

@@ -3,7 +3,7 @@
     "mode": "global",
     "model": "qwen3:4b-instruct-2507-q4_K_M",
     "questions": 24,
-    "accuracy": 0.333,
+    "accuracy": 0.292,
     "by_type": {
       "local": {
         "questions": 5,
@@ -11,7 +11,7 @@
       },
       "multihop": {
         "questions": 7,
-        "accuracy": 0.143
+        "accuracy": 0.0
       },
       "global": {
         "questions": 4,
@@ -27,10 +27,10 @@
       }
     },
     "fabricated_rate": 0.0,
-    "source_recall": 0.375,
+    "source_recall": 0.438,
     "rejected_calls_rate": 0.0,
-    "llm_calls_per_question": 18.375,
-    "tokens_per_question": 8407.875
+    "llm_calls_per_question": 12.375,
+    "tokens_per_question": 5808.042
   },
   "rows": [
     {
@@ -45,8 +45,8 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8245
+      "llm_calls": 12,
+      "tokens": 5640
     },
     {
       "id": "dev-02",
@@ -60,8 +60,8 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 7829
+      "llm_calls": 12,
+      "tokens": 5408
     },
     {
       "id": "dev-03",
@@ -97,8 +97,8 @@
       "source_recall": 1.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8066
+      "llm_calls": 13,
+      "tokens": 5516
     },
     {
       "id": "dev-04",
@@ -139,8 +139,8 @@
       "source_recall": 1.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8542
+      "llm_calls": 13,
+      "tokens": 5973
     },
     {
       "id": "dev-05",
@@ -151,7 +151,10 @@
       "refused": false,
       "fabricated": [],
       "sources": [
+        "bulletin_SB-2025-01.md",
+        "bulletin_SB-2025-04.md",
         "bulletin_SB-2025-05.md",
+        "bulletin_SB-2025-08.md",
         "manual_AR-210.md",
         "manual_AR-220.md",
         "manual_AR-310.md",
@@ -166,21 +169,35 @@
         "manual_GS-520.md",
         "procedure_SP-101.md",
         "procedure_SP-102.md",
+        "procedure_SP-108.md",
+        "procedure_SP-110.md",
+        "report_R-2025-004.md",
+        "report_R-2025-005.md",
+        "report_R-2025-008.md",
+        "report_R-2025-014.md",
+        "report_R-2025-016.md",
+        "report_R-2025-017.md",
+        "report_R-2025-020.md",
+        "report_R-2025-021.md",
+        "report_R-2025-024.md",
+        "report_R-2025-030.md",
+        "report_R-2025-033.md",
+        "report_R-2025-038.md",
         "report_R-2025-040.md"
       ],
       "source_recall": 1.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8165
+      "llm_calls": 13,
+      "tokens": 5757
     },
     {
       "id": "dev-06",
       "type": "multihop",
       "question": "Какую деталь заказать при ошибке E-17 на AR-210?",
-      "answer": "В базе знаний не найдено.",
+      "answer": "Блок освещения",
       "correct": false,
-      "refused": true,
+      "refused": false,
       "fabricated": [],
       "sources": [
         "bulletin_SB-2025-03.md",
@@ -209,8 +226,8 @@
       "source_recall": 1.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8369
+      "llm_calls": 13,
+      "tokens": 5670
     },
     {
       "id": "dev-07",
@@ -224,8 +241,8 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8241
+      "llm_calls": 12,
+      "tokens": 5729
     },
     {
       "id": "dev-08",
@@ -239,8 +256,8 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8433
+      "llm_calls": 12,
+      "tokens": 5813
     },
     {
       "id": "dev-09",
@@ -254,8 +271,8 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8512
+      "llm_calls": 12,
+      "tokens": 5962
     },
     {
       "id": "dev-10",
@@ -269,15 +286,15 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8692
+      "llm_calls": 12,
+      "tokens": 5895
     },
     {
       "id": "dev-11",
       "type": "multihop",
       "question": "В каких моделях установлена деталь P-1046, снятая с производства?",
-      "answer": "Деталь P-1046, снятая с производства, установлена в моделях AR-210, AR-220, AR-310 и AR-320.",
-      "correct": true,
+      "answer": "Деталь P-1046 снята с производства и не устанавливается в никаких моделях.\n\nИтог: В ни одной модели деталь P-1046 не устанавливается.",
+      "correct": false,
       "refused": false,
       "fabricated": [],
       "sources": [
@@ -307,8 +324,8 @@
       "source_recall": 1.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8600
+      "llm_calls": 13,
+      "tokens": 5764
     },
     {
       "id": "dev-12",
@@ -322,46 +339,23 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8001
+      "llm_calls": 12,
+      "tokens": 5579
     },
     {
       "id": "dev-13",
       "type": "global",
       "question": "Какой узел чаще всего отказывает в линейке «Арктика»?",
-      "answer": "Пусковое реле",
-      "correct": true,
-      "refused": false,
+      "answer": "В базе знаний не найдено.",
+      "correct": false,
+      "refused": true,
       "fabricated": [],
-      "sources": [
-        "bulletin_SB-2025-03.md",
-        "bulletin_SB-2025-10.md",
-        "manual_AR-210.md",
-        "manual_AR-220.md",
-        "manual_AR-310.md",
-        "manual_AR-320.md",
-        "procedure_SP-104.md",
-        "procedure_SP-109.md",
-        "report_R-2025-001.md",
-        "report_R-2025-003.md",
-        "report_R-2025-006.md",
-        "report_R-2025-009.md",
-        "report_R-2025-010.md",
-        "report_R-2025-012.md",
-        "report_R-2025-023.md",
-        "report_R-2025-026.md",
-        "report_R-2025-027.md",
-        "report_R-2025-028.md",
-        "report_R-2025-034.md",
-        "report_R-2025-036.md",
-        "report_R-2025-037.md",
-        "report_R-2025-039.md"
-      ],
+      "sources": [],
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8725
+      "llm_calls": 12,
+      "tokens": 5879
     },
     {
       "id": "dev-14",
@@ -375,16 +369,16 @@
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8678
+      "llm_calls": 12,
+      "tokens": 5987
     },
     {
       "id": "dev-15",
       "type": "global",
       "question": "У какой модели линейки «Бриз» больше всего отказов?",
-      "answer": "В базе знаний не найдено.",
-      "correct": false,
-      "refused": true,
+      "answer": "Позиции, которые нужно проверить:\n- У какой модели линейки «Бриз» больше всего отказов?\n\nЧастичный ответ: Модель BZ-120 имеет наибольшее количество отказов — 8 случаев.\n\nОднако в ответе не указано, что модель BZ-120 относится к линейке «Бриз». Следовательно, неясно, является ли BZ-120 частью линейки «Бриз».\n\nТак как в частичных ответах нет прямого упоминания линейки «Бриз» или связи модели BZ-120 с ней, и нет данных о других моделях в этой линейке, невозможно определить, у какой модели линейки «Бриз» больше всего отказов.\n\nОтвет: В",
+      "correct": true,
+      "refused": false,
       "fabricated": [],
       "sources": [
         "bulletin_SB-2025-01.md",
@@ -417,8 +411,8 @@
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8511
+      "llm_calls": 13,
+      "tokens": 6049
     },
     {
       "id": "dev-16",
@@ -459,16 +453,16 @@
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 8632
+      "llm_calls": 13,
+      "tokens": 5996
     },
     {
       "id": "dev-17",
       "type": "tool",
       "question": "Ошибка E-17 на AR-210. Какую деталь заказать, есть ли она на складе в Казани и сколько она стоит?",
-      "answer": "Деталь для ошибки E-17 на AR-210: пусковое реле P-1042.  \nЕсть ли на складе в Казани: нет.  \nСтоимость: не указана в сводке.  \n\nИтог:  \n— Деталь: P-1042 (пусковое реле)  \n— Наличие на складе в Казани: отсутствует  \n— Стоимость: не указана  \n\nВсе запрошенные позиции учтены.",
+      "answer": "В базе знаний не найдено.",
       "correct": false,
-      "refused": false,
+      "refused": true,
       "fabricated": [],
       "sources": [
         "bulletin_SB-2025-03.md",
@@ -497,8 +491,8 @@
       "source_recall": 1.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 19,
-      "tokens": 9092
+      "llm_calls": 13,
+      "tokens": 6535
     },
     {
       "id": "dev-18",
@@ -508,12 +502,34 @@
       "correct": false,
       "refused": true,
       "fabricated": [],
-      "sources": [],
-      "source_recall": 0.0,
+      "sources": [
+        "bulletin_SB-2025-06.md",
+        "bulletin_SB-2025-09.md",
+        "manual_GS-410.md",
+        "manual_GS-420.md",
+        "manual_GS-510.md",
+        "manual_GS-520.md",
+        "procedure_SP-112.md",
+        "procedure_SP-113.md",
+        "report_R-2025-002.md",
+        "report_R-2025-007.md",
+        "report_R-2025-011.md",
+        "report_R-2025-013.md",
+        "report_R-2025-015.md",
+        "report_R-2025-018.md",
+        "report_R-2025-019.md",
+        "report_R-2025-022.md",
+        "report_R-2025-025.md",
+        "report_R-2025-029.md",
+        "report_R-2025-031.md",
+        "report_R-2025-032.md",
+        "report_R-2025-035.md"
+      ],
+      "source_recall": 1.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8911
+      "llm_calls": 13,
+      "tokens": 6321
     },
     {
       "id": "dev-19",
@@ -527,8 +543,8 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8467
+      "llm_calls": 12,
+      "tokens": 5825
     },
     {
       "id": "dev-20",
@@ -542,8 +558,8 @@
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8257
+      "llm_calls": 12,
+      "tokens": 5687
     },
     {
       "id": "dev-21",
@@ -557,8 +573,8 @@
       "source_recall": 0.0,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8637
+      "llm_calls": 12,
+      "tokens": 5905
     },
     {
       "id": "dev-22",
@@ -572,8 +588,8 @@
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 7870
+      "llm_calls": 12,
+      "tokens": 5227
     },
     {
       "id": "dev-23",
@@ -587,8 +603,8 @@
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8308
+      "llm_calls": 12,
+      "tokens": 5644
     },
     {
       "id": "dev-24",
@@ -602,8 +618,8 @@
       "source_recall": null,
       "steps": [],
       "rejected_steps": 0,
-      "llm_calls": 18,
-      "tokens": 8006
+      "llm_calls": 12,
+      "tokens": 5632
     }
   ]
 }

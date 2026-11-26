@@ -1,8 +1,8 @@
 {
   "relations": {
     "precision": 0.994,
-    "recall": 0.975,
-    "found": 162,
+    "recall": 0.988,
+    "found": 164,
     "gold": 161
   },
   "entities": {

@@ -3,11 +3,11 @@
     "mode": "local",
     "model": "qwen3:4b-instruct-2507-q4_K_M",
     "questions": 24,
-    "accuracy": 0.583,
+    "accuracy": 0.625,
     "by_type": {
       "local": {
         "questions": 5,
-        "accuracy": 0.6
+        "accuracy": 0.8
       },
       "multihop": {
         "questions": 7,
@@ -30,15 +30,15 @@
     "source_recall": 1.0,
     "rejected_calls_rate": 0.0,
     "llm_calls_per_question": 0.875,
-    "tokens_per_question": 756.333
+    "tokens_per_question": 752.292
   },
   "rows": [
     {
       "id": "dev-01",
       "type": "local",
       "question": "По какому регламенту устраняют ошибку E-17?",
-      "answer": "E-17 -INDICATES-> пусковое реле  \nПусковое реле -FAILED-> AR-210, AR-220, AR-310, AR-320  \nP-1042 и P-1142 -IS_A-> пусковое реле  \n\nНо в базе нет связи между ошибкой E-17 и регламентом устранения.  \nНет данных о FIXED_BY для ошибки E-17 или для пускового реле.  \n\nВ базе знаний не найдено.",
-      "correct": false,
+      "answer": "По регламенту SP-104.",
+      "correct": true,
       "refused": false,
       "fabricated": [],
       "sources": [
@@ -62,13 +62,13 @@
       "steps": [],
       "rejected_steps": 0,
       "llm_calls": 1,
-      "tokens": 494
+      "tokens": 392
     },
     {
       "id": "dev-02",
       "type": "local",
       "question": "На отказ какого узла указывает ошибка E-22?",
-      "answer": "Ошибка E-22 указывает на отказ узла \"циркуляционный насос\".  \n\nОтвет: циркуляционный насос.",
+      "answer": "Ошибка E-22 указывает на отказ узла \"циркуляционный насос\".",
       "correct": true,
       "refused": false,
       "fabricated": [],
@@ -79,6 +79,7 @@
         "manual_GS-420.md",
         "manual_GS-510.md",
         "manual_GS-520.md",
+        "procedure_SP-112.md",
         "report_R-2025-007.md",
         "report_R-2025-013.md",
         "report_R-2025-015.md",
@@ -92,7 +93,7 @@
       "steps": [],
       "rejected_steps": 0,
       "llm_calls": 1,
-      "tokens": 453
+      "tokens": 458
     },
     {
       "id": "dev-03",

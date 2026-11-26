@@ -1655,6 +1655,15 @@
       ]
     },
     {
+      "source": "ErrorCode:E-13",
+      "target": "Procedure:SP-103",
+      "type": "FIXED_BY",
+      "weight": 1,
+      "sources": [
+        "procedure_SP-103.md#0"
+      ]
+    },
+    {
       "source": "ErrorCode:E-14",
       "target": "Component:датчик температуры",
       "type": "INDICATES",
@@ -1677,6 +1686,15 @@
         "report_R-2025-026.md#0",
         "report_R-2025-027.md#0",
         "report_R-2025-032.md#0"
+      ]
+    },
+    {
+      "source": "ErrorCode:E-14",
+      "target": "Procedure:SP-105",
+      "type": "FIXED_BY",
+      "weight": 1,
+      "sources": [
+        "procedure_SP-105.md#0"
       ]
     },
     {
@@ -1736,6 +1754,15 @@
       ]
     },
     {
+      "source": "ErrorCode:E-16",
+      "target": "Procedure:SP-107",
+      "type": "FIXED_BY",
+      "weight": 1,
+      "sources": [
+        "procedure_SP-107.md#0"
+      ]
+    },
+    {
       "source": "ErrorCode:E-17",
       "target": "Component:пусковое реле",
       "type": "INDICATES",
@@ -1755,6 +1782,15 @@
         "report_R-2025-036.md#0",
         "report_R-2025-037.md#0",
         "report_R-2025-039.md#0"
+      ]
+    },
+    {
+      "source": "ErrorCode:E-17",
+      "target": "Procedure:SP-104",
+      "type": "FIXED_BY",
+      "weight": 1,
+      "sources": [
+        "procedure_SP-104.md#0"
       ]
     },
     {
@@ -1830,6 +1866,15 @@
       ]
     },
     {
+      "source": "ErrorCode:E-20",
+      "target": "Procedure:SP-110",
+      "type": "FIXED_BY",
+      "weight": 1,
+      "sources": [
+        "procedure_SP-110.md#0"
+      ]
+    },
+    {
       "source": "ErrorCode:E-21",
       "target": "Component:терморегулирующий вентиль",
       "type": "INDICATES",
@@ -1866,6 +1911,15 @@
         "manual_GS-520.md#1",
         "report_R-2025-013.md#0",
         "report_R-2025-018.md#0"
+      ]
+    },
+    {
+      "source": "ErrorCode:E-22",
+      "target": "Procedure:SP-112",
+      "type": "FIXED_BY",
+      "weight": 1,
+      "sources": [
+        "procedure_SP-112.md#0"
       ]
     },
     {

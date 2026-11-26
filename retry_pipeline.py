@@ -2,12 +2,28 @@
 import subprocess
 import time
 import sys
+import urllib.request
+
+def check(url: str, label: str) -> bool:
+    try:
+        urllib.request.urlopen(url, timeout=5)
+        print(f"  {label}: ok", flush=True)
+        return True
+    except Exception as exc:
+        print(f"  {label}: FAILED ({exc})", file=sys.stderr, flush=True)
+        return False
+
+if not check("http://localhost:8100/warehouses", "ERP"):
+    sys.exit(1)
+if not check("http://localhost:11434/api/version", "Ollama"):
+    sys.exit(1)
 
 STEPS = [
     "make index",
     "make eval-extraction",
     "make eval-all",
-    "shutdown now",
+    "sync",
+    "shutdown -h +2",
 ]
 MAX_RETRIES = 100
 RETRY_DELAY = 10
@@ -19,11 +35,11 @@ for attempt in range(1, MAX_RETRIES + 1):
     for i in range(start, len(STEPS)):
         step = STEPS[i]
         print(f"[{i+1}/{len(STEPS)}] {step}", flush=True)
-        result = subprocess.run(step, shell=True)
-
-        if result.returncode != 0:
-            print(f"Step '{step}' failed (exit {result.returncode}).", flush=True)
-            start = i  # resume from this step next time
+        try:
+            result = subprocess.run(step, shell=True, timeout=7200)
+        except subprocess.TimeoutExpired:
+            print(f"Step '{step}' timed out.", flush=True)
+            start = i
             break
     else:
         print("All steps completed successfully!", flush=True)

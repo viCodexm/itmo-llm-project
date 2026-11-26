@@ -155,6 +155,35 @@ def _installed_parts(
             yield Relation(model, "HAS_PART", part)
 
 
+_PROCEDURE_LINK = re.compile(
+    r"регламент\s+\b(SP-\d{3})\b[^\n.]{0,60}?"
+    r"(?:применяется|используется)\s+при\s+ошибк\w*\s+\b(E-\d{2})\b"
+    r"|\b(E-\d{2})\b[^\n.]{0,80}?(?:устраня\w*|ремонт\w*)[^\n.]{0,40}?"
+    r"(?:по\s+регламенту\s+)?\b(SP-\d{3})\b",
+    re.IGNORECASE,
+)
+
+
+def _procedure_notices(
+    text: str, recognized: Collection[Entity]
+) -> Iterator[Relation]:
+    """Детерминированно связывает E-код с регламентом (FIXED_BY).
+
+    Работает поверх кеша LLM: если модель пропустила FIXED_BY,
+    регулярное выражение его восстановит.
+    """
+    for match in _PROCEDURE_LINK.finditer(text):
+        raw_proc = match.group(1) or match.group(3) or ""
+        raw_err = match.group(2) or match.group(4) or ""
+        proc_code = normalize_code(raw_proc)
+        err_code = normalize_code(raw_err)
+        if not proc_code or not err_code:
+            continue
+        proc = Entity("Procedure", proc_code)
+        err = Entity("ErrorCode", err_code)
+        if proc in recognized and err in recognized:
+            yield Relation(err, "FIXED_BY", proc)
+
 def _replacement_notices(
     text: str, recognized: Collection[Entity]
 ) -> Iterator[Relation]:
@@ -348,6 +377,12 @@ def extract_chunk(
             del edges[relation]
 
     for relation in deterministic:
+        edges[relation] = None
+        nodes[relation.subject] = None
+        nodes[relation.object] = None
+
+    # Детерминированные регламенты — FIXED_BY на случай пропуска LLM.
+    for relation in _procedure_notices(chunk.text, nodes):
         edges[relation] = None
         nodes[relation.subject] = None
         nodes[relation.object] = None
